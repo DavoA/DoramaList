@@ -43,6 +43,7 @@ import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.BrightnessMedium
 import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.Forward10
+import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Pause
@@ -134,6 +135,17 @@ fun PlayerUi(
         if (skip != 0) {
             delay(750)
             skip = 0
+        }
+    }
+    // Пока смотришь, кто есть кто, серия ждёт на паузе и потом продолжается сама.
+    var resume by remember { mutableStateOf(false) }
+    LaunchedEffect(panel) {
+        if (panel == Panel.HEROES && now.playing) {
+            resume = true
+            actions.togglePlay()
+        } else if (panel != Panel.HEROES && resume) {
+            resume = false
+            if (!now.playing) actions.togglePlay()
         }
     }
     BackHandler(enabled = panel != null || locked) {
@@ -373,6 +385,9 @@ private fun Controls(
                     Pill(Icons.AutoMirrored.Rounded.PlaylistPlay, if (state.title.isBlank()) "Очередь" else "Серии") {
                         onPanel(Panel.EPISODES)
                     }
+                }
+                if (state.heroes.isNotEmpty()) {
+                    Pill(Icons.Rounded.Groups, "Герои") { onPanel(Panel.HEROES) }
                 }
                 Pill(Icons.Rounded.RecordVoiceOver, dubLabel(state)) { onPanel(Panel.AUDIO) }
                 if (state.subtitles.isNotEmpty()) {

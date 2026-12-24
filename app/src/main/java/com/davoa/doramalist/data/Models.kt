@@ -39,6 +39,14 @@ data class SeasonInfo(
 )
 
 @Serializable
+data class GuestStar(
+    val id: Int = 0,
+    val name: String = "",
+    val character: String = "",
+    val profilePath: String? = null,
+)
+
+@Serializable
 data class Episode(
     val seasonNumber: Int = 0,
     val episodeNumber: Int = 0,
@@ -47,6 +55,7 @@ data class Episode(
     val airDate: String? = null,
     val runtime: Int? = null,
     val stillPath: String? = null,
+    val guestStars: List<GuestStar> = emptyList(),
 )
 
 @Serializable
