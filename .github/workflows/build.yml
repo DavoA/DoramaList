@@ -27,7 +27,7 @@ jobs:
         env:
           VERSION_CODE: ${{ github.run_number }}
           VERSION_NAME: 1.0.${{ github.run_number }}
-        run: gradle assembleRelease --stacktrace
+        run: gradle testReleaseUnitTest assembleRelease --stacktrace
 
       - name: Rename APK
         run: cp app/build/outputs/apk/release/app-release.apk DoramaList-1.0.${{ github.run_number }}.apk

@@ -13,6 +13,8 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.Transaction
 import androidx.room.Upsert
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.Serializable
 
@@ -62,6 +64,28 @@ data class WatchedEntity(
     val watchedAt: Long,
 )
 
+/** Файл серии на телефоне. Несколько файлов одной серии это разные озвучки. */
+@Entity(tableName = "files", indices = [Index("showId")])
+data class FileEntity(
+    @PrimaryKey val uri: String,
+    val showId: Int,
+    val season: Int,
+    val episode: Int,
+    val name: String,
+    val dub: String,
+) {
+    val dubTitle: String get() = dub.ifBlank { "Без названия" }
+}
+
+@Entity(tableName = "playback", primaryKeys = ["showId", "season", "episode"])
+data class PlaybackEntity(
+    val showId: Int,
+    val season: Int,
+    val episode: Int,
+    val position: Long,
+    val duration: Long,
+)
+
 @Dao
 interface ShowDao {
     @Query("SELECT * FROM shows ORDER BY updatedAt DESC")
@@ -109,8 +133,37 @@ interface ShowDao {
     @Query("DELETE FROM watched WHERE showId = :id")
     suspend fun deleteWatched(id: Int)
 
+    @Query("SELECT * FROM files WHERE showId = :id ORDER BY season, episode, name")
+    fun files(id: Int): Flow<List<FileEntity>>
+
+    @Query("SELECT * FROM files WHERE showId = :id ORDER BY season, episode, name")
+    suspend fun fileList(id: Int): List<FileEntity>
+
+    @Upsert
+    suspend fun saveFiles(files: List<FileEntity>)
+
+    @Query("DELETE FROM files WHERE uri = :uri")
+    suspend fun deleteFile(uri: String)
+
+    @Query("DELETE FROM files WHERE showId = :id")
+    suspend fun deleteFiles(id: Int)
+
+    @Query("SELECT * FROM playback WHERE showId = :id")
+    fun playback(id: Int): Flow<List<PlaybackEntity>>
+
+    @Query("SELECT * FROM playback WHERE showId = :id AND season = :season AND episode = :episode")
+    suspend fun playbackAt(id: Int, season: Int, episode: Int): PlaybackEntity?
+
+    @Upsert
+    suspend fun savePlayback(item: PlaybackEntity)
+
+    @Query("DELETE FROM playback WHERE showId = :id")
+    suspend fun deletePlayback(id: Int)
+
     @Transaction
     suspend fun remove(id: Int) {
+        deleteFiles(id)
+        deletePlayback(id)
         deleteWatched(id)
         deleteShow(id)
     }
@@ -122,12 +175,34 @@ interface ShowDao {
     }
 }
 
-@Database(entities = [ShowEntity::class, WatchedEntity::class], version = 1, exportSchema = false)
+private val MIGRATION_1_2 = object : Migration(1, 2) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `files` (`uri` TEXT NOT NULL, `showId` INTEGER NOT NULL, " +
+                "`season` INTEGER NOT NULL, `episode` INTEGER NOT NULL, `name` TEXT NOT NULL, " +
+                "`dub` TEXT NOT NULL, PRIMARY KEY(`uri`))"
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_files_showId` ON `files` (`showId`)")
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `playback` (`showId` INTEGER NOT NULL, `season` INTEGER NOT NULL, " +
+                "`episode` INTEGER NOT NULL, `position` INTEGER NOT NULL, `duration` INTEGER NOT NULL, " +
+                "PRIMARY KEY(`showId`, `season`, `episode`))"
+        )
+    }
+}
+
+@Database(
+    entities = [ShowEntity::class, WatchedEntity::class, FileEntity::class, PlaybackEntity::class],
+    version = 2,
+    exportSchema = false,
+)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun dao(): ShowDao
 
     companion object {
         fun create(context: Context): AppDatabase =
-            Room.databaseBuilder(context, AppDatabase::class.java, "doramalist.db").build()
+            Room.databaseBuilder(context, AppDatabase::class.java, "doramalist.db")
+                .addMigrations(MIGRATION_1_2)
+                .build()
     }
 }

@@ -133,6 +133,21 @@ class Library(private val dao: ShowDao) {
         )
     }
 
+    /** Отметка из плеера, когда серия почти досмотрена. */
+    suspend fun markFromPlayer(showId: Int, ref: EpisodeRef) {
+        val show = dao.find(showId) ?: return
+        val now = System.currentTimeMillis()
+        dao.mark(listOf(WatchedEntity(showId, ref.season, ref.episode, now)))
+        val done = show.totalEpisodes > 0 && dao.watchedCount(showId) >= show.totalEpisodes &&
+            show.nextAirDate == null
+        val status = if (done) WatchStatus.COMPLETED else WatchStatus.WATCHING
+        dao.save(show.copy(status = status.name, updatedAt = now))
+    }
+
+    suspend fun ensureAdded(d: TvDetails) {
+        if (dao.find(d.id) == null) dao.save(entity(d, WatchStatus.WATCHING))
+    }
+
     suspend fun setRating(id: Int, rating: Int) {
         dao.find(id)?.let { dao.save(it.copy(rating = rating)) }
     }

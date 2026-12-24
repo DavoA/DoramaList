@@ -5,13 +5,22 @@ import com.davoa.doramalist.data.AppDatabase
 import com.davoa.doramalist.data.Library
 import com.davoa.doramalist.data.SettingsRepository
 import com.davoa.doramalist.data.TmdbApi
+import com.davoa.doramalist.data.VideoFiles
 import com.davoa.doramalist.work.NewEpisodesWorker
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
 
 class App : Application() {
     val settings by lazy { SettingsRepository(this) }
     val api by lazy { TmdbApi(this) { settings.settings.first().apiKey } }
-    val library by lazy { Library(AppDatabase.create(this).dao()) }
+    private val dao by lazy { AppDatabase.create(this).dao() }
+    val library by lazy { Library(dao) }
+    val files by lazy { VideoFiles(this, dao) }
+
+    /** Для записей, которые должны закончиться, даже если экран уже закрыт. */
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     override fun onCreate() {
         super.onCreate()

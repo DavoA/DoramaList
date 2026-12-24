@@ -1,14 +1,17 @@
 package com.davoa.doramalist.ui.detail
 
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.davoa.doramalist.App
 import com.davoa.doramalist.data.Episode
 import com.davoa.doramalist.data.EpisodeRef
+import com.davoa.doramalist.data.FileEntity
 import com.davoa.doramalist.data.TvDetails
 import com.davoa.doramalist.data.WatchStatus
 import com.davoa.doramalist.ui.components.Load
 import com.davoa.doramalist.ui.components.loadCatching
+import com.davoa.doramalist.ui.plural
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -28,7 +31,33 @@ class DetailViewModel(private val app: App, private val id: Int) : ViewModel() {
         .map { list -> list.map { EpisodeRef(it.season, it.episode) }.toSet() }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
 
+    val files = app.files.ofShow(id).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val playback = app.files.playbackOf(id)
+        .map { list -> list.associateBy { EpisodeRef(it.season, it.episode) } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
+    val filesMessage = MutableStateFlow<String?>(null)
+
     init { reload() }
+
+    fun addFiles(uris: List<Uri>, dub: String) = add(uris.isNotEmpty()) { app.files.addFiles(it, uris, dub) }
+    fun addFolder(uri: Uri?, dub: String) = add(uri != null) { app.files.addFolder(it, uri!!, dub) }
+
+    private fun add(picked: Boolean, block: suspend (TvDetails) -> Int) {
+        if (!picked) return
+        withDetails { d ->
+            filesMessage.value = when (val result = loadCatching { block(d) }) {
+                is Load.Ready -> if (result.data == 0) "Видео здесь не нашлось" else {
+                    app.library.ensureAdded(d)
+                    "Добавлено: " + plural(result.data, "файл", "файла", "файлов")
+                }
+                else -> "Не получилось открыть. Попробуй выбрать сами файлы."
+            }
+        }
+    }
+
+    fun updateFile(file: FileEntity) = viewModelScope.launch { app.files.update(file) }
+    fun forgetFile(file: FileEntity) = viewModelScope.launch { app.files.forget(file) }
+    fun numberFiles() = viewModelScope.launch { app.files.numberInOrder(id) }
 
     fun reload() {
         viewModelScope.launch {

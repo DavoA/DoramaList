@@ -41,15 +41,18 @@ import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -95,14 +98,17 @@ import com.davoa.doramalist.ui.components.Message
 import com.davoa.doramalist.ui.components.PetalRain
 import com.davoa.doramalist.ui.components.Poster
 import com.davoa.doramalist.ui.components.PosterRow
+import com.davoa.doramalist.ui.components.ProgressLine
 import com.davoa.doramalist.ui.components.Score
 import com.davoa.doramalist.ui.components.SectionTitle
 import com.davoa.doramalist.ui.components.openUrl
 import com.davoa.doramalist.ui.components.pressable
 import com.davoa.doramalist.ui.formatDate
 import com.davoa.doramalist.ui.parseDate
+import com.davoa.doramalist.ui.player.PlayerActivity
 import com.davoa.doramalist.ui.plural
 import java.time.LocalDate
+import java.util.Locale
 
 @Composable
 fun DetailScreen(id: Int, onBack: () -> Unit, onOpen: (Int) -> Unit, onPerson: (Int) -> Unit) {
@@ -140,6 +146,10 @@ private fun Content(d: TvDetails, vm: DetailViewModel, onOpen: (Int) -> Unit, on
     val season by vm.season.collectAsStateWithLifecycle()
     val episodes by vm.episodes.collectAsStateWithLifecycle()
     val list = rememberLazyListState()
+    val files by vm.files.collectAsStateWithLifecycle()
+    val playback by vm.playback.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    var showFiles by rememberSaveable { mutableStateOf(false) }
     var askThrough by remember { mutableStateOf<EpisodeRef?>(null) }
 
     LazyColumn(
@@ -152,7 +162,7 @@ private fun Content(d: TvDetails, vm: DetailViewModel, onOpen: (Int) -> Unit, on
         item(key = "links") { Links(d) }
         if (show != null) item(key = "mine") { Mine(show!!, vm) }
         item(key = "overview") { Overview(d) }
-        item(key = "cast") { Cast(d.aggregateCredits.cast.take(20), onPerson) }
+        item(key = "cast") { Cast(d.aggregateCredits.cast.distinctBy { it.id }.take(20), onPerson) }
 
         if (d.realSeasons.isNotEmpty()) {
             item(key = "episodes") {
@@ -170,6 +180,14 @@ private fun Content(d: TvDetails, vm: DetailViewModel, onOpen: (Int) -> Unit, on
                             )
                         }
                     }
+                }
+                OutlinedButton(
+                    onClick = { showFiles = true },
+                    modifier = Modifier.padding(horizontal = 20.dp),
+                ) {
+                    Icon(Icons.Rounded.VideoLibrary, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (files.isEmpty()) "Смотреть скачанные серии" else "Файлы и озвучки")
                 }
                 Text(
                     "Зажми серию, чтобы отметить и все предыдущие",
@@ -189,7 +207,12 @@ private fun Content(d: TvDetails, vm: DetailViewModel, onOpen: (Int) -> Unit, on
                 }
                 is Load.Ready -> items(e.data, key = { "ep-${it.seasonNumber}-${it.episodeNumber}" }) { ep ->
                     val ref = EpisodeRef(ep.seasonNumber, ep.episodeNumber)
-                    EpisodeRow(ep, ref in watched, { vm.toggle(ref) }, { askThrough = ref })
+                    EpisodeRow(ep, ref in watched, { vm.toggle(ref) }, { askThrough = ref },
+                        dubs = files.count { it.season == ref.season && it.episode == ref.episode },
+                        progress = playback[ref]?.takeIf { it.duration > 0 }
+                            ?.let { it.position.toFloat() / it.duration } ?: 0f,
+                        onPlay = { PlayerActivity.start(context, d.id, ref) },
+                    )
                 }
             }
         }
@@ -202,6 +225,8 @@ private fun Content(d: TvDetails, vm: DetailViewModel, onOpen: (Int) -> Unit, on
             PosterRow("Похожие", similar, onOpen = onOpen)
         }
     }
+
+    if (showFiles) FilesSheet(vm, files) { showFiles = false }
 
     askThrough?.let { ref ->
         AlertDialog(
@@ -424,6 +449,16 @@ private fun Overview(d: TvDetails) {
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.animateContentSize().clickable { expanded = !expanded },
         )
+        val context = LocalContext.current
+        val official = d.providers.results[Locale.getDefault().country]
+        if (official != null && official.names.isNotEmpty()) {
+            Text(
+                "Официально: " + official.names.joinToString(", ") + " (данные JustWatch)",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.secondary,
+                modifier = Modifier.clickable(enabled = official.link.isNotBlank()) { context.openUrl(official.link) },
+            )
+        }
         val next = d.nextEpisodeToAir
         val date = formatDate(next?.airDate)
         if (next != null && date != null) {
@@ -481,7 +516,15 @@ private fun Cast(cast: List<CastMember>, onPerson: (Int) -> Unit) {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun EpisodeRow(ep: Episode, watched: Boolean, onToggle: () -> Unit, onLong: () -> Unit) {
+private fun EpisodeRow(
+    ep: Episode,
+    watched: Boolean,
+    onToggle: () -> Unit,
+    onLong: () -> Unit,
+    dubs: Int,
+    progress: Float,
+    onPlay: () -> Unit,
+) {
     val haptic = LocalHapticFeedback.current
     val aired = parseDate(ep.airDate)?.let { !it.isAfter(LocalDate.now()) } ?: false
     val circle by animateColorAsState(
@@ -497,7 +540,7 @@ private fun EpisodeRow(ep: Episode, watched: Boolean, onToggle: () -> Unit, onLo
         Modifier
             .fillMaxWidth()
             .combinedClickable(
-                enabled = aired || watched,
+                enabled = aired || watched || dubs > 0,
                 onClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     onToggle()
@@ -533,6 +576,18 @@ private fun EpisodeRow(ep: Episode, watched: Boolean, onToggle: () -> Unit, onLo
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+            if (dubs > 1) {
+                Text(
+                    plural(dubs, "озвучка", "озвучки", "озвучек"),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.secondary,
+                )
+            }
+            if (dubs > 0 && progress in 0.01f..0.95f) ProgressLine(progress, Modifier.padding(top = 6.dp))
+        }
+        if (dubs > 0) {
+            Spacer(Modifier.width(10.dp))
+            FilledIconButton(onClick = onPlay) { Icon(Icons.Rounded.PlayArrow, "Смотреть") }
         }
     }
 }

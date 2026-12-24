@@ -90,6 +90,22 @@ data class Translation(
 data class Translations(val translations: List<Translation> = emptyList())
 
 @Serializable
+data class Provider(val providerId: Int = 0, val providerName: String = "")
+
+@Serializable
+data class CountryProviders(
+    val link: String = "",
+    val flatrate: List<Provider> = emptyList(),
+    val free: List<Provider> = emptyList(),
+    val ads: List<Provider> = emptyList(),
+) {
+    val names: List<String> get() = (flatrate + free + ads).map { it.providerName }.distinct()
+}
+
+@Serializable
+data class WatchProviders(val results: Map<String, CountryProviders> = emptyMap())
+
+@Serializable
 data class TvDetails(
     val id: Int = 0,
     val name: String = "",
@@ -112,6 +128,7 @@ data class TvDetails(
     val recommendations: TvPage = TvPage(),
     val videos: Videos = Videos(),
     val translations: Translations = Translations(),
+    @SerialName("watch/providers") val providers: WatchProviders = WatchProviders(),
 ) {
     val year: String get() = firstAirDate.orEmpty().take(4)
 

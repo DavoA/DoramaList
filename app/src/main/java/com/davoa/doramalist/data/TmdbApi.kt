@@ -110,7 +110,7 @@ class TmdbApi(context: Context, private val keyProvider: suspend () -> String) {
 
     suspend fun details(id: Int): TvDetails = get(
         "tv/$id",
-        "append_to_response" to "aggregate_credits,recommendations,videos,translations",
+        "append_to_response" to "aggregate_credits,recommendations,videos,translations,watch/providers",
         "include_video_language" to "ru,en,ko,null",
     )
 
