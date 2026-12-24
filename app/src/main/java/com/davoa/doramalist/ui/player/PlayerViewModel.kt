@@ -247,6 +247,7 @@ class PlayerViewModel(
     override fun playAt(index: Int) {
         val item = state.value.items.getOrNull(index) ?: return
         save()
+        leaveVideo()
         countdownJob?.cancel()
         val preferred = app.files.preferredDub(showId)
         val file = item.dubs.firstOrNull { it.dub == preferred } ?: item.dubs.first()
@@ -417,15 +418,25 @@ class PlayerViewModel(
         app.scope.launch { app.library.markFromPlayer(showId, ref) }
     }
 
+    /** Вызывается, пока плеер ещё помнит место в уходящем видео. */
+    private fun leaveVideo() {
+        val uri = state.value.file?.uri ?: return
+        if (!uri.startsWith(TgVideo.SCHEME)) return
+        val duration = player.duration
+        val watched = duration > 0 && player.currentPosition > duration * 0.92
+        val streamId = app.telegram.takeStreaming()
+        app.scope.launch { app.telegram.afterVideo(uri, streamId, watched) }
+    }
+
     override fun onCleared() {
         save()
+        leaveVideo()
         enhancer?.release()
         session.release()
         player.release()
         val frames = retriever
         app.scope.launch {
             frameLock.withLock { frames?.release() }
-            app.telegram.stopStreaming()
         }
     }
 }

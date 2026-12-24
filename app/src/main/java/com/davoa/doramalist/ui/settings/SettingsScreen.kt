@@ -138,6 +138,8 @@ fun SettingsScreen(bottom: PaddingValues) {
             }
         }
 
+        StorageBlock(app, settings)
+
         Block("Резервная копия") {
             Text(
                 "Списки, оценки и отметки серий в одном файле. Пригодится при смене телефона.",
@@ -161,7 +163,7 @@ fun SettingsScreen(bottom: PaddingValues) {
 }
 
 @Composable
-private fun Block(title: String, content: @Composable () -> Unit) {
+internal fun Block(title: String, content: @Composable () -> Unit) {
     Surface(
         Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.extraLarge,

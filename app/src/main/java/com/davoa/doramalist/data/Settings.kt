@@ -20,6 +20,8 @@ data class AppSettings(
     val tgApiHash: String = "",
     val tgChatId: Long = 0,
     val tgChatTitle: String = "",
+    val deleteWatched: Boolean = true,
+    val cacheLimitGb: Int = 4,
 )
 
 class SettingsRepository(private val context: Context) {
@@ -32,6 +34,9 @@ class SettingsRepository(private val context: Context) {
     private val keyTgChat = longPreferencesKey("tg_chat")
     private val keyTgChatTitle = stringPreferencesKey("tg_chat_title")
 
+    private val keyDeleteWatched = booleanPreferencesKey("delete_watched")
+    private val keyCacheLimit = intPreferencesKey("cache_limit_gb")
+
     val settings: Flow<AppSettings> = context.store.data.map {
         AppSettings(
             apiKey = it[keyApi].orEmpty(),
@@ -41,6 +46,8 @@ class SettingsRepository(private val context: Context) {
             tgApiHash = it[keyTgHash].orEmpty(),
             tgChatId = it[keyTgChat] ?: 0,
             tgChatTitle = it[keyTgChatTitle].orEmpty(),
+            deleteWatched = it[keyDeleteWatched] ?: true,
+            cacheLimitGb = it[keyCacheLimit] ?: 4,
         )
     }
 
@@ -59,6 +66,8 @@ class SettingsRepository(private val context: Context) {
         }
     }
 
+    suspend fun setDeleteWatched(value: Boolean) { context.store.edit { it[keyDeleteWatched] = value } }
+    suspend fun setCacheLimit(gb: Int) { context.store.edit { it[keyCacheLimit] = gb } }
     suspend fun setTheme(value: String) { context.store.edit { it[keyTheme] = value } }
     suspend fun setNotifications(value: Boolean) { context.store.edit { it[keyNotify] = value } }
 }

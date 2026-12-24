@@ -5,6 +5,7 @@ import android.os.Build
 import com.davoa.doramalist.BuildConfig
 import com.davoa.doramalist.data.ApiException
 import com.davoa.doramalist.data.SettingsRepository
+import com.davoa.doramalist.data.diskUsage
 import dev.g000sha256.tdl.TdlClient
 import dev.g000sha256.tdl.TdlResult
 import dev.g000sha256.tdl.dto.AuthorizationState
@@ -28,12 +29,14 @@ import dev.g000sha256.tdl.dto.SearchMessagesFilterDocument
 import dev.g000sha256.tdl.dto.SearchMessagesFilterVideo
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Locale
 
@@ -121,7 +124,7 @@ class Telegram(
             is AuthorizationStateReady -> {
                 (source.getMe() as? TdlResult.Success)?.let { myId = it.result.id }
                 mutableState.value = TgState.Ready
-                scope.launch { trimCache(source, MAX_CACHE) }
+                scope.launch { runCatchingApi { trimToLimit() } }
             }
             is AuthorizationStateLoggingOut, is AuthorizationStateClosing -> mutableState.value = TgState.Loading
             is AuthorizationStateClosed -> {
@@ -141,7 +144,7 @@ class Telegram(
         val result = source.setTdlibParameters(
             useTestDc = false,
             databaseDirectory = root.resolve("telegram").path,
-            filesDirectory = root.resolve("telegram_files").path,
+            filesDirectory = filesDir.path,
             databaseEncryptionKey = ByteArray(0),
             useFileDatabase = true,
             useChatInfoDatabase = true,
@@ -183,6 +186,22 @@ class Telegram(
     }
 
     private fun current() = client ?: throw ApiException("Telegram не запущен")
+
+    /** Уборка в фоне: неудача не должна ничего ломать, попробуем в следующий раз. */
+    private suspend fun runCatchingApi(block: suspend () -> Unit) {
+        try {
+            block()
+        } catch (e: ApiException) {
+            android.util.Log.w("Telegram", "Очистка не удалась: ${e.message}")
+        }
+    }
+
+    /** Плеер закрыл видео: останавливаем загрузку, убираем просмотренное и лишнее. */
+    suspend fun afterVideo(uri: String, streamId: Int, watched: Boolean) = runCatchingApi {
+        if (streamId != 0) client?.cancelDownloadFile(fileId = streamId, onlyIfPending = false)
+        if (watched && settings.settings.first().deleteWatched) deleteDownloaded(uri)
+        trimToLimit()
+    }
 
     suspend fun sendPhone(phone: String) {
         current().setAuthenticationPhoneNumber(phoneNumber = phone.filter { it.isDigit() || it == '+' }).value()
@@ -284,12 +303,8 @@ class Telegram(
             .value()
     }
 
-    /** Плеер закрыт или открыто другое видео: дальше трафик не тратим. Загруженное остаётся. */
-    suspend fun stopStreaming() {
-        val id = streaming
-        streaming = 0
-        if (id != 0) client?.cancelDownloadFile(fileId = id, onlyIfPending = false)
-    }
+    /** Номер файла запоминаем сразу, иначе можно остановить загрузку уже следующей серии. */
+    fun takeStreaming(): Int = streaming.also { streaming = 0 }
 
     suspend fun file(fileId: Int): File = ready().getFile(fileId = fileId).value()
 
@@ -297,23 +312,48 @@ class Telegram(
         ready().getFileDownloadedPrefixSize(fileId = fileId, offset = offset).value().size
 
 
-    suspend fun clearCache() = trimCache(ready(), 0)
+    private val filesDir get() = context.noBackupFilesDir.resolve("telegram_files")
+
+    /** Сколько места на диске занимают загруженные видео и превью. */
+    suspend fun usedBytes(): Long = withContext(Dispatchers.IO) { diskUsage(filesDir) }
+
+    suspend fun clearCache() {
+        start()
+        val active = client
+        if (active == null) {
+            // Вход не выполнен, движок не запущен, поэтому папку можно удалить напрямую.
+            withContext(Dispatchers.IO) { filesDir.deleteRecursively() }
+        } else {
+            trimCache(ready(), 0)
+        }
+    }
+
+    /** Старые видео удаляются, когда их набралось больше, чем разрешено в настройках. */
+    suspend fun trimToLimit() {
+        val active = client ?: return
+        if (mutableState.value == TgState.Ready) {
+            trimCache(active, settings.settings.first().cacheLimitGb * 1024L * 1024 * 1024)
+        }
+    }
+
+    /** Удаляет только загруженную копию. Сообщение в чате остаётся, видео можно посмотреть снова. */
+    suspend fun deleteDownloaded(uri: String) {
+        val (chatId, messageId) = uri.removePrefix("${TgVideo.SCHEME}://").split("/").map { it.toLong() }
+        ready().deleteFile(fileId = videoFile(chatId, messageId).id)
+    }
 
     private suspend fun trimCache(c: TdlClient, limit: Long) {
         c.optimizeStorage(
             size = limit,
             ttl = if (limit == 0L) 0 else -1,
             count = if (limit == 0L) 0 else -1,
-            immunityDelay = 0,
+            // При обычной уборке не трогаем то, что открывали только что.
+            immunityDelay = if (limit == 0L) 0 else 600,
             fileTypes = arrayOf(FileTypeVideo(), FileTypeDocument()),
             chatIds = LongArray(0),
             excludeChatIds = LongArray(0),
             returnDeletedFileStatistics = false,
             chatLimit = 0,
-        )
-    }
-
-    private companion object {
-        const val MAX_CACHE = 4L * 1024 * 1024 * 1024
+        ).value()
     }
 }
