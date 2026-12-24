@@ -57,6 +57,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -101,6 +102,7 @@ import com.davoa.doramalist.ui.components.PosterRow
 import com.davoa.doramalist.ui.components.ProgressLine
 import com.davoa.doramalist.ui.components.Score
 import com.davoa.doramalist.ui.components.SectionTitle
+import com.davoa.doramalist.ui.components.StatusBarScrim
 import com.davoa.doramalist.ui.components.openUrl
 import com.davoa.doramalist.ui.components.pressable
 import com.davoa.doramalist.ui.formatDate
@@ -237,6 +239,9 @@ private fun Content(
             PosterRow("Похожие", similar, onOpen = onOpen)
         }
     }
+
+    val scrolled by remember { derivedStateOf { list.firstVisibleItemIndex > 0 } }
+    StatusBarScrim(scrolled)
 
     if (showFiles) {
         FilesSheet(vm, files, onTelegram = {

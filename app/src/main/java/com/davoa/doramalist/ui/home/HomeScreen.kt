@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
@@ -26,7 +27,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -57,6 +60,7 @@ import com.davoa.doramalist.ui.components.PosterRow
 import com.davoa.doramalist.ui.components.PosterRowSkeleton
 import com.davoa.doramalist.ui.components.ProgressLine
 import com.davoa.doramalist.ui.components.SectionTitle
+import com.davoa.doramalist.ui.components.StatusBarScrim
 import com.davoa.doramalist.ui.components.loadCatching
 import com.davoa.doramalist.ui.components.pressable
 import com.davoa.doramalist.ui.components.shimmer
@@ -135,39 +139,45 @@ fun HomeScreen(bottom: PaddingValues, onOpen: (Int) -> Unit) {
     val feed by vm.feed.collectAsStateWithLifecycle()
     val watching by vm.watching.collectAsStateWithLifecycle()
 
-    LazyColumn(
-        Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = bottom.calculateBottomPadding() + 24.dp),
-    ) {
-        when (val state = feed) {
-            is Load.Ready -> {
-                item(key = "hero") { Hero(state.data.fresh.filter { it.backdropPath != null }.take(6), onOpen) }
-                item(key = "watching") { Continue(watching, onOpen, vm::markNext) }
-                item(key = "fresh") { PosterRow("Недавно вышли", state.data.fresh, onOpen = onOpen) }
-                item(key = "soon") {
-                    PosterRow("Скоро", state.data.soon, { formatDate(it.firstAirDate) }, onOpen)
+    val list = rememberLazyListState()
+    val scrolled by remember { derivedStateOf { list.firstVisibleItemIndex > 0 } }
+    Box(Modifier.fillMaxSize()) {
+        LazyColumn(
+            Modifier.fillMaxSize(),
+            state = list,
+            contentPadding = PaddingValues(bottom = bottom.calculateBottomPadding() + 24.dp),
+        ) {
+            when (val state = feed) {
+                is Load.Ready -> {
+                    item(key = "hero") { Hero(state.data.fresh.filter { it.backdropPath != null }.take(6), onOpen) }
+                    item(key = "watching") { Continue(watching, onOpen, vm::markNext) }
+                    item(key = "fresh") { PosterRow("Недавно вышли", state.data.fresh, onOpen = onOpen) }
+                    item(key = "soon") {
+                        PosterRow("Скоро", state.data.soon, { formatDate(it.firstAirDate) }, onOpen)
+                    }
+                    item(key = "popular") { PosterRow("Сейчас на слуху", state.data.popular, onOpen = onOpen) }
+                    item(key = "best") { PosterRow("С самой высокой оценкой", state.data.best, onOpen = onOpen) }
+                    item(key = "china") { PosterRow("Китайские", state.data.china, onOpen = onOpen) }
                 }
-                item(key = "popular") { PosterRow("Сейчас на слуху", state.data.popular, onOpen = onOpen) }
-                item(key = "best") { PosterRow("С самой высокой оценкой", state.data.best, onOpen = onOpen) }
-                item(key = "china") { PosterRow("Китайские", state.data.china, onOpen = onOpen) }
-            }
 
-            Load.Loading -> {
-                item { Box(Modifier.fillMaxWidth().height(420.dp).shimmer()) }
-                item { Continue(watching, onOpen, vm::markNext) }
-                item { PosterRowSkeleton() }
-                item { PosterRowSkeleton() }
-            }
-
-            is Load.Failed -> {
-                item { Spacer(Modifier.statusBarsPadding().height(16.dp)) }
-                item {
-                    if (state.needsKey) KeyCard(Modifier.padding(horizontal = 16.dp))
-                    else Message("Не загрузилось", state.message, action = "Повторить", onAction = vm::reload)
+                Load.Loading -> {
+                    item { Box(Modifier.fillMaxWidth().height(420.dp).shimmer()) }
+                    item { Continue(watching, onOpen, vm::markNext) }
+                    item { PosterRowSkeleton() }
+                    item { PosterRowSkeleton() }
                 }
-                item { Continue(watching, onOpen, vm::markNext) }
+
+                is Load.Failed -> {
+                    item { Spacer(Modifier.statusBarsPadding().height(16.dp)) }
+                    item {
+                        if (state.needsKey) KeyCard(Modifier.padding(horizontal = 16.dp))
+                        else Message("Не загрузилось", state.message, action = "Повторить", onAction = vm::reload)
+                    }
+                    item { Continue(watching, onOpen, vm::markNext) }
+                }
             }
         }
+        StatusBarScrim(scrolled)
     }
 }
 

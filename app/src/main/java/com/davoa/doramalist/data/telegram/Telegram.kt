@@ -19,8 +19,6 @@ import dev.g000sha256.tdl.dto.AuthorizationStateWaitPhoneNumber
 import dev.g000sha256.tdl.dto.AuthorizationStateWaitTdlibParameters
 import dev.g000sha256.tdl.dto.ChatListMain
 import dev.g000sha256.tdl.dto.File
-import dev.g000sha256.tdl.dto.FileTypeDocument
-import dev.g000sha256.tdl.dto.FileTypeVideo
 import dev.g000sha256.tdl.dto.Message
 import dev.g000sha256.tdl.dto.MessageDocument
 import dev.g000sha256.tdl.dto.MessageVideo
@@ -30,6 +28,7 @@ import dev.g000sha256.tdl.dto.SearchMessagesFilterVideo
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
@@ -168,6 +167,7 @@ class Telegram(
         "PHONE_CODE_INVALID" in message -> "Неверный код"
         "PHONE_CODE_EXPIRED" in message -> "Код устарел, запроси новый"
         "PASSWORD_HASH_INVALID" in message -> "Неверный пароль"
+        "aborted" in message -> "Telegram прервал удаление, попробуй ещё раз"
         "API_ID" in message -> "Telegram не принял api_id или api_hash. Проверь их."
         code == 429 || "FLOOD" in message -> "Слишком много попыток, Telegram просит подождать"
         else -> "Telegram: $message"
@@ -286,11 +286,16 @@ class Telegram(
     suspend fun videoFile(chatId: Long, messageId: Long): File {
         val c = ready()
         c.getChat(chatId = chatId).value()
-        return when (val content = c.getMessage(chatId = chatId, messageId = messageId).value().content) {
+        val file = when (val content = c.getMessage(chatId = chatId, messageId = messageId).value().content) {
             is MessageVideo -> content.video.video
             is MessageDocument -> content.document.document
             else -> throw ApiException("В этом сообщении больше нет видео")
         }
+        // Копию могла стереть уборка, а движок об этом ещё не знает: начинаем загрузку с нуля.
+        val lost = file.local.path.isNotBlank() && !java.io.File(file.local.path).exists()
+        if (!lost) return file
+        c.deleteFile(fileId = file.id)
+        return c.getFile(fileId = file.id).value()
     }
 
     @Volatile
@@ -342,18 +347,35 @@ class Telegram(
         ready().deleteFile(fileId = videoFile(chatId, messageId).id)
     }
 
-    private suspend fun trimCache(c: TdlClient, limit: Long) {
-        c.optimizeStorage(
-            size = limit,
-            ttl = if (limit == 0L) 0 else -1,
-            count = if (limit == 0L) 0 else -1,
-            // При обычной уборке не трогаем то, что открывали только что.
-            immunityDelay = if (limit == 0L) 0 else 600,
-            fileTypes = arrayOf(FileTypeVideo(), FileTypeDocument()),
-            chatIds = LongArray(0),
-            excludeChatIds = LongArray(0),
-            returnDeletedFileStatistics = false,
-            chatLimit = 0,
-        ).value()
+    private val cleanLock = Mutex()
+
+    /**
+     * Уборки идут строго по одной: новая отменяет предыдущую с ошибкой «Request aborted».
+     * Такую же отмену может вызвать и сам движок, поэтому пробуем несколько раз.
+     */
+    private suspend fun trimCache(c: TdlClient, limit: Long) = cleanLock.withLock {
+        var attempt = 1
+        while (true) {
+            val result = c.optimizeStorage(
+                size = limit,
+                // Значение -1 удаляло бы всё, что не открывали сутки, даже недосмотренное.
+                ttl = if (limit == 0L) 0 else Int.MAX_VALUE,
+                count = if (limit == 0L) 0 else Int.MAX_VALUE,
+                // При обычной уборке не трогаем то, что открывали только что.
+                immunityDelay = if (limit == 0L) 0 else 600,
+                // Пустой список: все видео, включая недокачанные. Аватарки и превью остаются.
+                fileTypes = emptyArray(),
+                chatIds = LongArray(0),
+                excludeChatIds = LongArray(0),
+                returnDeletedFileStatistics = false,
+                chatLimit = 0,
+            )
+            if (result is TdlResult.Failure && "aborted" in result.message && attempt < 4) {
+                delay(700L * attempt++)
+                continue
+            }
+            result.value()
+            break
+        }
     }
 }
