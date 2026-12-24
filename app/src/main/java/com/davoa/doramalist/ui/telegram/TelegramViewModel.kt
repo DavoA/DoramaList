@@ -3,6 +3,7 @@ package com.davoa.doramalist.ui.telegram
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.davoa.doramalist.App
+import com.davoa.doramalist.data.FileEntity
 import com.davoa.doramalist.data.telegram.TgChat
 import com.davoa.doramalist.data.telegram.TgCursor
 import com.davoa.doramalist.data.telegram.TgState
@@ -141,7 +142,8 @@ class TelegramViewModel(private val app: App, private val showId: Int?) : ViewMo
     }
 
     /** Если видео уже привязано к дораме, открываем его там, чтобы серия отметилась. */
-    fun play(video: TgVideo, open: (showFile: com.davoa.doramalist.data.FileEntity?) -> Unit) {
+    fun play(video: TgVideo, open: (showFile: FileEntity?) -> Unit) {
+        app.playQueue = videos.value.items.sortedBy { it.date }.map { FileEntity(it.uri, 0, 1, 0, it.title, "") }
         viewModelScope.launch { open(app.files.byUri(video.uri)?.takeIf { it.episode > 0 }) }
     }
 

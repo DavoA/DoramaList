@@ -2,6 +2,7 @@ package com.davoa.doramalist
 
 import android.app.Application
 import com.davoa.doramalist.data.AppDatabase
+import com.davoa.doramalist.data.FileEntity
 import com.davoa.doramalist.data.Library
 import com.davoa.doramalist.data.SettingsRepository
 import com.davoa.doramalist.data.TmdbApi
@@ -21,6 +22,9 @@ class App : Application() {
     val files by lazy { VideoFiles(this, dao) }
 
     val telegram by lazy { Telegram(this, settings, scope) }
+
+    /** Видео из открытого чата по порядку, чтобы плеер знал, что играть дальше. */
+    var playQueue: List<FileEntity> = emptyList()
 
     /** Для записей, которые должны закончиться, даже если экран уже закрыт. */
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
