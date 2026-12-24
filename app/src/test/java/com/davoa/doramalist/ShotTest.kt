@@ -34,7 +34,7 @@ class ShotTest {
             progress = if (it == 3) 0.4f else 0f, watched = it < 3)
     }
     private val base = PlayerState("Если ты загадаешь желание", items, 3, items[3].dubs[0], playing = false,
-        position = 1_325_000, duration = 3_905_000, buffered = 1_900_000)
+        heroes = listOf(Hero(1, "Yoon Gyeo-re", "Чи Чан Ук", null, "главный, попал в хоспис"), Hero(2, "Seo Yeon-ju", "Чхве Су Ён", null, "медсестра"), Hero(3, "Kang Tae-sik", "Сон Дон Иль", null), Hero(4, "Ha Jun-kyung", "Вон Джи Ан", null)), position = 1_325_000, duration = 3_905_000, buffered = 1_900_000)
     private val actions = object : PlayerActions {
         override fun togglePlay() {} ; override fun seekBy(ms: Long) {} ; override fun seekTo(ms: Long) {}
         override fun playAt(index: Int) {} ; override fun switchDub(file: FileEntity) {}
@@ -42,7 +42,7 @@ class ShotTest {
         override fun setSpeed(value: Float) {} ; override fun setFast(on: Boolean) {}
         override fun setResize(value: Resize) {} ; override fun setAutoNext(on: Boolean) {}
         override fun setBoost(db: Int) {} ; override fun setSubtitleScale(value: Float) {}
-        override fun setSleep(value: Sleep?) {} ; override fun dismissNext() {}
+        override fun setSleep(value: Sleep?) {} ; override fun dismissNext() {} ; override fun setHeroNote(id: Int, note: String) {}
         override suspend fun frame(ms: Long): Bitmap? = null
     }
     private val device = object : DeviceControls {
@@ -68,6 +68,8 @@ class ShotTest {
 
     @Test fun controls() = shot("controls", base)
     @Test fun episodes() = shot("episodes", base, Panel.EPISODES)
+    @Test fun heroes() = shot("heroes", base, Panel.HEROES)
+    @Test @Config(qualifiers = "w393dp-h873dp-port-420dpi") fun heroesportrait() = shot("heroesportrait", base, Panel.HEROES)
     @Test fun audio() = shot("audio", base, Panel.AUDIO)
     @Test fun settings() = shot("settings", base.copy(sleep = Sleep.EndOfEpisode), Panel.SETTINGS)
     @Test @Config(qualifiers = "w393dp-h873dp-port-420dpi") fun portraitpanel() = shot("portraitpanel", base, Panel.EPISODES)
