@@ -14,6 +14,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -141,6 +142,8 @@ fun PlayerUi(
 
     val gestures = remember(actions, device) {
         object : GestureHandler {
+            override var holding = false
+            private val blocked get() = locked || panel != null
             private var level = 0f
             private var origin = 0L
             private var moved = 0f
@@ -150,7 +153,7 @@ fun PlayerUi(
             }
 
             override fun doubleTap(side: Side) {
-                if (locked) return
+                if (blocked) return
                 if (side == Side.CENTER) {
                     actions.togglePlay()
                     return
@@ -162,7 +165,7 @@ fun PlayerUi(
             }
 
             override fun hold(on: Boolean) {
-                if (!locked) actions.setFast(on)
+                if (!on || !blocked) actions.setFast(on)
             }
 
             override fun verticalStart(left: Boolean) {
@@ -170,7 +173,7 @@ fun PlayerUi(
             }
 
             override fun vertical(left: Boolean, delta: Float) {
-                if (locked) return
+                if (blocked) return
                 level = (level + delta * 1.3f).coerceIn(0f, 1f)
                 if (left) device.brightness = level else device.volume = level
                 osd = Osd.Level(left, level)
@@ -182,7 +185,7 @@ fun PlayerUi(
             }
 
             override fun horizontal(delta: Float) {
-                if (locked || now.duration <= 0) return
+                if (blocked || now.duration <= 0) return
                 moved += delta
                 // Ширина экрана это три минуты, так удобно искать момент.
                 target = (origin + (moved * 180_000).toLong()).coerceIn(0, now.duration)
@@ -194,7 +197,7 @@ fun PlayerUi(
             }
 
             override fun pinch(out: Boolean) {
-                if (locked) return
+                if (blocked) return
                 val value = if (out) Resize.ZOOM else Resize.FIT
                 actions.setResize(value)
                 osd = Osd.Note(value.title)
@@ -205,13 +208,14 @@ fun PlayerUi(
     CompositionLocalProvider(LocalContentColor provides Color.White) {
         BoxWithConstraints(Modifier.fillMaxSize().playerGestures(gestures)) {
             val wide = maxWidth > maxHeight
+            val offer = (state.offerNext || state.countdown != null) && panel == null && !locked && target == null
             val show = visible || target != null || state.error != null
 
             SkipRipple(skip)
 
-            AnimatedVisibility(show && !locked, enter = fadeIn(tween(180)), exit = fadeOut(tween(260))) {
+            AnimatedVisibility(show && !locked && panel == null, enter = fadeIn(tween(180)), exit = fadeOut(tween(260))) {
                 Controls(
-                    state, actions, device, wide, target,
+                    state, actions, device, wide, target, compact = offer,
                     onTarget = { target = it },
                     onTouch = { touches++ },
                     onLock = {
@@ -240,7 +244,7 @@ fun PlayerUi(
             OsdLayer(osd, state.fast)
 
             AnimatedVisibility(
-                (state.offerNext || state.countdown != null) && panel == null && !locked && target == null,
+                offer,
                 Modifier.align(if (wide) Alignment.CenterEnd else Alignment.BottomCenter)
                     .displayCutoutPadding().padding(end = if (wide) 24.dp else 0.dp, bottom = if (wide) 0.dp else 190.dp),
                 enter = slideInHorizontally { it / 2 } + fadeIn(), exit = slideOutHorizontally { it / 2 } + fadeOut(),
@@ -264,11 +268,11 @@ private fun SidePanel(panel: Panel?, wide: Boolean, modifier: Modifier, content:
         exit = if (wide) slideOutHorizontally(tween(200)) { it } else slideOutVertically(tween(200)) { it },
     ) {
         Surface(
-            if (wide) Modifier.fillMaxHeight().width(380.dp).pointerInput(Unit) {}
-            else Modifier.fillMaxWidth().fillMaxHeight(0.58f).pointerInput(Unit) {},
+            if (wide) Modifier.fillMaxHeight().width(380.dp).pointerInput(Unit) { detectTapGestures {} }
+            else Modifier.fillMaxWidth().fillMaxHeight(0.58f).pointerInput(Unit) { detectTapGestures {} },
             shape = if (wide) RoundedCornerShape(topStart = 26.dp, bottomStart = 26.dp)
             else RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp),
-            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.97f),
+            color = MaterialTheme.colorScheme.surface,
             contentColor = MaterialTheme.colorScheme.onSurface,
         ) { last?.let { content(it) } }
     }
@@ -277,6 +281,8 @@ private fun SidePanel(panel: Panel?, wide: Boolean, modifier: Modifier, content:
 @Composable
 private fun Controls(
     state: PlayerState, actions: PlayerActions, device: DeviceControls, wide: Boolean, target: Long?,
+    // Рядом с карточкой следующей серии оставляем в центре только паузу.
+    compact: Boolean,
     onTarget: (Long?) -> Unit, onTouch: () -> Unit, onLock: () -> Unit, onPanel: (Panel) -> Unit,
 ) {
     Box(
@@ -332,11 +338,11 @@ private fun Controls(
                 horizontalArrangement = Arrangement.spacedBy(if (wide) 30.dp else 12.dp),
             ) {
                 fun act(block: () -> Unit) = { onTouch(); block() }
-                RoundIcon(Icons.Rounded.SkipPrevious, "Предыдущая", 34.dp, state.previous != null, act { actions.playAt(state.index - 1) })
-                RoundIcon(Icons.Rounded.Replay10, "Назад на 10 секунд", 40.dp, true, act { actions.seekBy(-10_000) })
+                if (!compact) RoundIcon(Icons.Rounded.SkipPrevious, "Предыдущая", 34.dp, state.previous != null, act { actions.playAt(state.index - 1) })
+                if (!compact) RoundIcon(Icons.Rounded.Replay10, "Назад на 10 секунд", 40.dp, true, act { actions.seekBy(-10_000) })
                 PlayButton(state.playing, act(actions::togglePlay))
-                RoundIcon(Icons.Rounded.Forward10, "Вперёд на 10 секунд", 40.dp, true, act { actions.seekBy(10_000) })
-                RoundIcon(Icons.Rounded.SkipNext, "Следующая", 34.dp, state.next != null, act { actions.playAt(state.index + 1) })
+                if (!compact) RoundIcon(Icons.Rounded.Forward10, "Вперёд на 10 секунд", 40.dp, true, act { actions.seekBy(10_000) })
+                if (!compact) RoundIcon(Icons.Rounded.SkipNext, "Следующая", 34.dp, state.next != null, act { actions.playAt(state.index + 1) })
             }
         }
 
@@ -496,8 +502,8 @@ private fun OsdText(text: String, modifier: Modifier) = Text(
 private fun NextCard(state: PlayerState, actions: PlayerActions) {
     val next = state.next ?: return
     Surface(
-        Modifier.width(290.dp).pointerInput(Unit) {},
-        shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.surface.copy(alpha = 0.97f),
+        Modifier.width(290.dp).pointerInput(Unit) { detectTapGestures {} },
+        shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.surface,
         contentColor = MaterialTheme.colorScheme.onSurface,
     ) {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {

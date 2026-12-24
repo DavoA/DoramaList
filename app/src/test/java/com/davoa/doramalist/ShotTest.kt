@@ -70,6 +70,7 @@ class ShotTest {
     @Test fun episodes() = shot("episodes", base, Panel.EPISODES)
     @Test fun audio() = shot("audio", base, Panel.AUDIO)
     @Test fun settings() = shot("settings", base.copy(sleep = Sleep.EndOfEpisode), Panel.SETTINGS)
+    @Test @Config(qualifiers = "w393dp-h873dp-port-420dpi") fun portraitpanel() = shot("portraitpanel", base, Panel.EPISODES)
     @Test fun next() = shot("next", base.copy(position = 3_890_000))
     @Test @Config(qualifiers = "w393dp-h873dp-port-420dpi") fun portrait() = shot("portrait", base)
 }

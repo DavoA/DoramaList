@@ -15,6 +15,8 @@ enum class Side { LEFT, CENTER, RIGHT }
 
 /** Что плеер умеет делать пальцами. Значения в [vertical] и [horizontal] это доля экрана. */
 interface GestureHandler {
+    /** Палец удерживается, видео идёт ускоренно. */
+    var holding: Boolean
     fun tap()
     fun doubleTap(side: Side)
     fun hold(on: Boolean)
@@ -28,15 +30,14 @@ interface GestureHandler {
 
 private enum class Drag { NONE, VERTICAL, HORIZONTAL, PINCH }
 
-fun Modifier.playerGestures(handler: GestureHandler): Modifier {
-    var holding = false
-    return this
+fun Modifier.playerGestures(handler: GestureHandler): Modifier =
+    this
         .pointerInput(handler) {
             detectTapGestures(
                 onPress = {
                     tryAwaitRelease()
-                    if (holding) {
-                        holding = false
+                    if (handler.holding) {
+                        handler.holding = false
                         handler.hold(false)
                     }
                 },
@@ -51,7 +52,7 @@ fun Modifier.playerGestures(handler: GestureHandler): Modifier {
                     )
                 },
                 onLongPress = {
-                    holding = true
+                    handler.holding = true
                     handler.hold(true)
                 },
             )
@@ -71,7 +72,7 @@ fun Modifier.playerGestures(handler: GestureHandler): Modifier {
                     val event = awaitPointerEvent()
                     val pressed = event.changes.filter { it.pressed }
                     if (pressed.isEmpty()) break
-                    if (holding) continue
+                    if (handler.holding) continue
                     if (pressed.size > 1 && (mode == Drag.NONE || mode == Drag.PINCH)) {
                         mode = Drag.PINCH
                         zoom *= event.calculateZoom()
@@ -99,4 +100,3 @@ fun Modifier.playerGestures(handler: GestureHandler): Modifier {
                 if (mode == Drag.PINCH && abs(zoom - 1f) > 0.08f) handler.pinch(zoom > 1f)
             }
         }
-}

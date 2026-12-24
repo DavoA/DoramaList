@@ -133,7 +133,7 @@ private fun Choice(title: String, selected: Boolean, onClick: () -> Unit) {
 private fun <T> Segments(options: List<Pair<T, String>>, selected: T?, onPick: (T) -> Unit) {
     val scheme = MaterialTheme.colorScheme
     FlowRow(
-        Modifier.padding(horizontal = 4.dp),
+        Modifier.padding(horizontal = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -154,7 +154,7 @@ private fun <T> Segments(options: List<Pair<T, String>>, selected: T?, onPick: (
 private fun Settings(state: PlayerState, actions: PlayerActions) = Options {
     Caption("Скорость")
     Segments(
-        listOf(0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f).map { it to "${it.toString().removeSuffix(".0")}×" },
+        listOf(0.75f, 1f, 1.25f, 1.5f, 2f).map { it to "${it.toString().removeSuffix(".0")}×" },
         state.speed, actions::setSpeed,
     )
     Caption("Картинка")
