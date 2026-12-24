@@ -221,5 +221,6 @@ class PlayerViewModel(
     override fun onCleared() {
         save()
         player.release()
+        app.scope.launch { app.telegram.stopStreaming() }
     }
 }

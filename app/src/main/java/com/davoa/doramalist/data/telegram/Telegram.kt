@@ -274,8 +274,22 @@ class Telegram(
         }
     }
 
-    suspend fun download(fileId: Int, offset: Long): File =
-        ready().downloadFile(fileId = fileId, priority = 32, offset = offset, limit = 0, synchronous = false).value()
+    @Volatile
+    private var streaming = 0
+
+    suspend fun download(fileId: Int, offset: Long): File {
+        streaming = fileId
+        return ready()
+            .downloadFile(fileId = fileId, priority = 32, offset = offset, limit = 0, synchronous = false)
+            .value()
+    }
+
+    /** Плеер закрыт или открыто другое видео: дальше трафик не тратим. Загруженное остаётся. */
+    suspend fun stopStreaming() {
+        val id = streaming
+        streaming = 0
+        if (id != 0) client?.cancelDownloadFile(fileId = id, onlyIfPending = false)
+    }
 
     suspend fun file(fileId: Int): File = ready().getFile(fileId = fileId).value()
 
