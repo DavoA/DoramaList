@@ -33,7 +33,7 @@ class ShotTest {
         PlayItem(EpisodeRef(1, it), "Серия $it", if (it % 2 == 0) "Последнее желание" else "", listOf(f(it, "SoftBox"), f(it, "DubLik")),
             progress = if (it == 3) 0.4f else 0f, watched = it < 3)
     }
-    private val base = PlayerState("Если ты загадаешь желание", items, 3, items[3].dubs[0], playing = false,
+    private val base = PlayerState("Если ты загадаешь желание", items, 3, file = items[3].dubs[0], playing = false,
         heroes = listOf(Hero(1, "Yoon Gyeo-re", "Чи Чан Ук", null, "главный, попал в хоспис"), Hero(2, "Seo Yeon-ju", "Чхве Су Ён", null, "медсестра"), Hero(3, "Kang Tae-sik", "Сон Дон Иль", null), Hero(4, "Ha Jun-kyung", "Вон Джи Ан", null)), position = 1_325_000, duration = 3_905_000, buffered = 1_900_000)
     private val actions = object : PlayerActions {
         override fun togglePlay() {} ; override fun seekBy(ms: Long) {} ; override fun seekTo(ms: Long) {}
