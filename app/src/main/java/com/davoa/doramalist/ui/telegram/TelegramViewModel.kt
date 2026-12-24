@@ -21,6 +21,7 @@ import kotlinx.coroutines.launch
 data class VideosState(
     val items: List<TgVideo> = emptyList(),
     val loading: Boolean = false,
+    val refreshing: Boolean = false,
     val cursor: TgCursor = TgCursor(),
     val error: String? = null,
 )
@@ -45,6 +46,18 @@ class TelegramViewModel(private val app: App, private val showId: Int?) : ViewMo
         viewModelScope.launch { app.telegram.start() }
         viewModelScope.launch {
             auth.collect { if (it == TgState.Ready) loadChats("") }
+        }
+        viewModelScope.launch {
+            app.telegram.arrived.collect { video ->
+                if (video.chatId == loadedChat && query.value.isBlank()) videos.update { it.withNew(listOf(video)) }
+            }
+        }
+        viewModelScope.launch {
+            app.telegram.removed.collect { gone ->
+                if (gone.chatId == loadedChat) {
+                    videos.update { s -> s.copy(items = s.items.filter { it.messageId !in gone.messageIds }) }
+                }
+            }
         }
     }
 
@@ -102,6 +115,35 @@ class TelegramViewModel(private val app: App, private val showId: Int?) : ViewMo
         videosJob = viewModelScope.launch {
             delay(wait)
             fetch()
+        }
+    }
+
+    private fun VideosState.withNew(new: List<TgVideo>) =
+        copy(items = (new + items).distinctBy { it.messageId }.sortedByDescending { it.date })
+
+    /** Подтягивает свежие видео сверху. Сам список и место прокрутки не сбрасываются. */
+    fun refresh() {
+        val chat = loadedChat
+        val text = query.value
+        val s = videos.value
+        if (chat == 0L || s.loading || s.refreshing) return
+        if (s.error != null) {
+            reload()
+            return
+        }
+        videos.update { it.copy(refreshing = true) }
+        viewModelScope.launch {
+            val page = loadCatching {
+                app.telegram.wake()
+                app.telegram.videos(chat, text, TgCursor())
+            }
+            // Пока ждали ответа, могли открыть другой чат или начать поиск.
+            if (chat != loadedChat || text != query.value) return@launch
+            videos.update {
+                val fresh = (page as? Load.Ready)?.data?.items.orEmpty()
+                it.withNew(fresh).copy(refreshing = false)
+            }
+            error.value = (page as? Load.Failed)?.message
         }
     }
 

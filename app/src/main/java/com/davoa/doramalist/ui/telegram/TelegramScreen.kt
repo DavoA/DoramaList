@@ -1,6 +1,7 @@
 package com.davoa.doramalist.ui.telegram
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,11 +28,13 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -39,6 +42,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -60,6 +64,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
@@ -242,6 +247,7 @@ private fun ChatPicker(vm: TelegramViewModel, bottom: PaddingValues) {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun Videos(
     vm: TelegramViewModel, chatId: Long, title: String, showId: Int?, bottom: PaddingValues, onDone: () -> Unit,
@@ -256,6 +262,19 @@ private fun Videos(
     val list = rememberLazyListState()
 
     LaunchedEffect(chatId) { vm.openChat(chatId) }
+    // Вернулся из Telegram: сразу смотрим, не пришло ли что-то новое.
+    LifecycleResumeEffect(chatId) {
+        vm.refresh()
+        onPauseOrDispose { }
+    }
+    // Новое видео встаёт сверху. Если список не прокручен, показываем его.
+    val top = state.items.firstOrNull()?.messageId
+    var lastTop by remember(chatId) { mutableStateOf(top) }
+    LaunchedEffect(top) {
+        val added = state.items.indexOfFirst { it.messageId == lastTop }
+        if (added > 0 && list.firstVisibleItemIndex <= added) list.animateScrollToItem(0)
+        lastTop = top
+    }
     LaunchedEffect(list, state.items.size) {
         snapshotFlow {
             val info = list.layoutInfo
@@ -270,9 +289,18 @@ private fun Videos(
         ) {
             Column(Modifier.weight(1f)) {
                 Text(title, style = MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    "Сменить чат",
+                    Modifier.clip(MaterialTheme.shapes.small).clickable { vm.choosing.value = true }
+                        .padding(vertical = 6.dp),
+                    style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
+                )
                 if (showId != null) Hint("Отметь серии для этой дорамы")
             }
-            TextButton(onClick = { vm.choosing.value = true }) { Text("Другой чат") }
+            IconButton(onClick = vm::refresh, enabled = !state.refreshing) {
+                if (state.refreshing) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
+                else Icon(Icons.Rounded.Refresh, "Обновить список")
+            }
             Box {
                 IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "Ещё") }
                 DropdownMenu(menu, { menu = false }) {
@@ -300,7 +328,8 @@ private fun Videos(
                     "Видео здесь нет",
                     if (query.isBlank()) "Возможно, в этом чате присылают ссылки, а не сами видео." else "Попробуй другое слово.",
                 )
-                else -> LazyColumn(
+                else -> PullToRefreshBox(state.refreshing, vm::refresh, Modifier.fillMaxSize()) { LazyColumn(
+                    Modifier.fillMaxSize(),
                     state = list,
                     contentPadding = PaddingValues(
                         start = 16.dp, end = 16.dp, top = 8.dp,
@@ -317,7 +346,7 @@ private fun Videos(
                             }
                         }
                     }
-                }
+                } }
             }
             if (picked.isNotEmpty()) {
                 Button(

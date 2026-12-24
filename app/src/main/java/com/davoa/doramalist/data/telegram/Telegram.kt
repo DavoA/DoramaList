@@ -22,13 +22,16 @@ import dev.g000sha256.tdl.dto.File
 import dev.g000sha256.tdl.dto.Message
 import dev.g000sha256.tdl.dto.MessageDocument
 import dev.g000sha256.tdl.dto.MessageVideo
+import dev.g000sha256.tdl.dto.NetworkTypeOther
 import dev.g000sha256.tdl.dto.SearchMessagesFilter
 import dev.g000sha256.tdl.dto.SearchMessagesFilterDocument
 import dev.g000sha256.tdl.dto.SearchMessagesFilterVideo
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
@@ -72,6 +75,8 @@ data class TgVideo(
     }
 }
 
+data class TgRemoved(val chatId: Long, val messageIds: Set<Long>)
+
 /** Откуда читать следующую страницу. null значит, что всё прочитано. */
 data class TgCursor(val videos: Long? = 0, val documents: Long? = 0) {
     val finished: Boolean get() = videos == null && documents == null
@@ -87,6 +92,10 @@ class Telegram(
 ) {
     private val mutableState = MutableStateFlow<TgState>(TgState.Loading)
     val state: StateFlow<TgState> = mutableState
+
+    /** Видео, которые только что пришли в любой чат, и удалённые сообщения. */
+    val arrived = MutableSharedFlow<TgVideo>(extraBufferCapacity = 64, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    val removed = MutableSharedFlow<TgRemoved>(extraBufferCapacity = 64, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 
     private val startLock = Mutex()
     private var client: TdlClient? = null
@@ -106,11 +115,36 @@ class Telegram(
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
             created.authorizationStateUpdates.collect { onAuth(created, it.authorizationState) }
         }
+        listen(created)
         created.setLogVerbosityLevel(1)
         when (val current = created.getAuthorizationState()) {
             is TdlResult.Success -> onAuth(created, current.result)
             is TdlResult.Failure -> mutableState.value = TgState.Failed(explain(current.code, current.message))
         }
+    }
+
+    private fun listen(source: TdlClient) {
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            source.newMessageUpdates.collect { toVideo(it.message)?.let(arrived::tryEmit) }
+        }
+        // Боты часто сначала пишут «загружаю», а потом заменяют это сообщение на видео.
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            source.messageContentUpdates.collect { update ->
+                if (update.newContent !is MessageVideo && update.newContent !is MessageDocument) return@collect
+                val message = source.getMessage(chatId = update.chatId, messageId = update.messageId)
+                (message as? TdlResult.Success)?.result?.let(::toVideo)?.let(arrived::tryEmit)
+            }
+        }
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            source.deleteMessagesUpdates.collect {
+                if (it.isPermanent && !it.fromCache) removed.tryEmit(TgRemoved(it.chatId, it.messageIds.toSet()))
+            }
+        }
+    }
+
+    /** После сна телефона просит движок переподключиться сразу, а не ждать своей очереди. */
+    suspend fun wake() {
+        client?.setNetworkType(type = NetworkTypeOther())
     }
 
     private suspend fun onAuth(source: TdlClient, auth: AuthorizationState) {
