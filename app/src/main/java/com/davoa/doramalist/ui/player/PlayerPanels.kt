@@ -47,7 +47,7 @@ import com.davoa.doramalist.data.posterUrl
 import com.davoa.doramalist.ui.components.ProgressLine
 
 enum class Panel(val title: String) {
-    EPISODES("Серии"), AUDIO("Озвучка"), SUBTITLES("Субтитры"), SETTINGS("Настройки просмотра")
+    EPISODES("Серии"), HEROES("Герои"), AUDIO("Озвучка"), SUBTITLES("Субтитры"), SETTINGS("Настройки просмотра")
 }
 
 private val Item = RoundedCornerShape(14.dp)
@@ -65,6 +65,7 @@ fun PanelContent(panel: Panel, state: PlayerState, actions: PlayerActions, onClo
         }
         when (panel) {
             Panel.EPISODES -> Episodes(state, actions, onClose)
+            Panel.HEROES -> HeroesPanel(state, actions)
             Panel.AUDIO -> Options {
                 state.item?.dubs.orEmpty().forEach { file ->
                     Choice(file.dubTitle, file.uri == state.file?.uri) { actions.switchDub(file) }

@@ -142,7 +142,29 @@ class PlayerViewModel(
         state.update { it.copy(title = title, items = items) }
         val index = items.indexOfFirst { it.ref == start }
         if (index < 0) state.update { it.copy(error = "Для этой серии нет видео") } else playAt(index)
+        loadHeroes()
         loadNames(items.map { it.ref.season }.distinct())
+    }
+
+    private val notes = app.getSharedPreferences("hero_notes", Context.MODE_PRIVATE)
+    private fun noteOf(id: Int) = notes.getString("${showId}_$id", null).orEmpty()
+
+    private suspend fun loadHeroes() {
+        val details = (loadCatching { app.api.details(showId) } as? Load.Ready)?.data ?: return
+        val heroes = details.aggregateCredits.cast.distinctBy { it.id }.take(30).map { p ->
+            val character = p.roles.map { it.character }.filter { it.isNotBlank() }.distinct().take(2).joinToString(", ")
+            Hero(p.id, character, p.name, p.profilePath, noteOf(p.id))
+        }
+        state.update { it.copy(heroes = heroes) }
+    }
+
+    override fun setHeroNote(id: Int, note: String) {
+        val text = note.trim()
+        notes.edit().putString("${showId}_$id", text).apply()
+        fun List<Hero>.noted() = map { if (it.id == id) it.copy(note = text) else it }
+        state.update { s ->
+            s.copy(heroes = s.heroes.noted(), items = s.items.map { it.copy(guests = it.guests.noted()) })
+        }
     }
 
     /** Названия и кадры серий подтягиваются потом, без них плеер тоже работает. */
@@ -154,7 +176,10 @@ class PlayerViewModel(
                 s.copy(items = s.items.map { item ->
                     val ep = byNumber[item.ref.episode]
                     if (item.ref.season != season || ep == null) item
-                    else item.copy(title = ep.name.takeUnless(::isGenericName).orEmpty(), still = ep.stillPath)
+                    else item.copy(title = ep.name.takeUnless(::isGenericName).orEmpty(), still = ep.stillPath,
+                        guests = ep.guestStars.distinctBy { it.id }
+                            .map { Hero(it.id, it.character, it.name, it.profilePath, noteOf(it.id)) },
+                    )
                 })
             }
         }

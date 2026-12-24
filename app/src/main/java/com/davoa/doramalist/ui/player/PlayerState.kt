@@ -7,6 +7,15 @@ import com.davoa.doramalist.data.FileEntity
 
 data class TrackOption(val title: String, val selected: Boolean, val group: Tracks.Group, val index: Int)
 
+/** Герой дорамы: кто это, кто играет и личная подпись вроде «её муж». */
+data class Hero(
+    val id: Int,
+    val character: String,
+    val actor: String,
+    val photo: String?,
+    val note: String = "",
+)
+
 /** Серия или отдельное видео в очереди. */
 data class PlayItem(
     val ref: EpisodeRef,
@@ -16,6 +25,7 @@ data class PlayItem(
     val still: String? = null,
     val progress: Float = 0f,
     val watched: Boolean = false,
+    val guests: List<Hero> = emptyList(),
 )
 
 enum class Resize(val title: String) { FIT("Вписать"), ZOOM("Обрезать края"), STRETCH("Растянуть") }
@@ -29,6 +39,7 @@ data class PlayerState(
     val title: String = "",
     val items: List<PlayItem> = emptyList(),
     val index: Int = -1,
+    val heroes: List<Hero> = emptyList(),
     val file: FileEntity? = null,
     val audio: List<TrackOption> = emptyList(),
     val subtitles: List<TrackOption> = emptyList(),
@@ -52,6 +63,9 @@ data class PlayerState(
     val previous: PlayItem? get() = items.getOrNull(index - 1)
     val next: PlayItem? get() = items.getOrNull(index + 1)
 
+    /** Гости этой серии, которых нет в основном составе. */
+    val guests: List<Hero> get() = item?.guests.orEmpty().filter { g -> heroes.none { it.id == g.id } }
+
     /** Карточка следующей серии появляется под конец. */
     val offerNext: Boolean
         get() = next != null && !nextDismissed && duration > 120_000 && duration - position < 25_000
@@ -73,6 +87,7 @@ interface PlayerActions {
     fun setSubtitleScale(value: Float)
     fun setSleep(value: Sleep?)
     fun dismissNext()
+    fun setHeroNote(id: Int, note: String)
     suspend fun frame(ms: Long): Bitmap?
 }
 
