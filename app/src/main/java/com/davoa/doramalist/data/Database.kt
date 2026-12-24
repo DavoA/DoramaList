@@ -139,6 +139,9 @@ interface ShowDao {
     @Query("SELECT * FROM files WHERE showId = :id ORDER BY season, episode, name")
     suspend fun fileList(id: Int): List<FileEntity>
 
+    @Query("SELECT * FROM files WHERE uri = :uri")
+    suspend fun fileByUri(uri: String): FileEntity?
+
     @Upsert
     suspend fun saveFiles(files: List<FileEntity>)
 

@@ -74,6 +74,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.media3.ui.PlayerView
 import com.davoa.doramalist.App
 import com.davoa.doramalist.data.EpisodeRef
+import com.davoa.doramalist.data.FileEntity
 import com.davoa.doramalist.ui.theme.AppTheme
 import com.davoa.doramalist.ui.theme.DoramaTheme
 import kotlinx.coroutines.delay
@@ -90,6 +91,9 @@ class PlayerActivity : ComponentActivity() {
                     application as App,
                     intent.getIntExtra(SHOW, 0),
                     EpisodeRef(intent.getIntExtra(SEASON, 1), intent.getIntExtra(EPISODE, 1)),
+                    direct = intent.getStringExtra(DIRECT)?.let {
+                        FileEntity(it, 0, 1, 0, intent.getStringExtra(TITLE).orEmpty(), "Telegram")
+                    },
                 )
             }
         }
@@ -145,6 +149,12 @@ class PlayerActivity : ComponentActivity() {
         private const val SHOW = "show"
         private const val SEASON = "season"
         private const val EPISODE = "episode"
+        private const val DIRECT = "direct"
+        private const val TITLE = "title"
+
+        fun startDirect(context: Context, uri: String, title: String) = context.startActivity(
+            Intent(context, PlayerActivity::class.java).putExtra(DIRECT, uri).putExtra(TITLE, title)
+        )
 
         fun start(context: Context, showId: Int, ref: EpisodeRef) = context.startActivity(
             Intent(context, PlayerActivity::class.java)
@@ -280,7 +290,7 @@ private fun Controls(
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Назад") }
             Column(Modifier.weight(1f)) {
                 Text(state.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                state.file?.let {
+                state.file?.takeIf { it.episode > 0 }?.let {
                     Text(
                         "Серия ${it.episode}",
                         style = MaterialTheme.typography.bodySmall,

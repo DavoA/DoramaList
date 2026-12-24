@@ -11,9 +11,11 @@ import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import com.davoa.doramalist.App
 import com.davoa.doramalist.data.EpisodeRef
 import com.davoa.doramalist.data.FileEntity
+import com.davoa.doramalist.data.telegram.TgVideo
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -38,10 +40,17 @@ data class PlayerState(
     val error: String? = null,
 )
 
-class PlayerViewModel(private val app: App, private val showId: Int, start: EpisodeRef) : ViewModel() {
+/** Если [direct] задан, играем одно видео без привязки к дораме. */
+class PlayerViewModel(
+    private val app: App,
+    private val showId: Int,
+    start: EpisodeRef,
+    private val direct: FileEntity? = null,
+) : ViewModel() {
     val state = MutableStateFlow(PlayerState())
 
     val player: ExoPlayer = ExoPlayer.Builder(app)
+        .setMediaSourceFactory(DefaultMediaSourceFactory(AppDataSource.Factory(app, app.telegram)))
         .setAudioAttributes(
             AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(),
             true,
@@ -77,6 +86,8 @@ class PlayerViewModel(private val app: App, private val showId: Int, start: Epis
                 error = if (error.errorCode == PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND ||
                     error.errorCode == PlaybackException.ERROR_CODE_IO_NO_PERMISSION
                 ) "Файл не найден. Возможно, его удалили или перенесли."
+                else if (error.errorCode in 2000..2999 && state.value.file?.uri?.startsWith(TgVideo.SCHEME) == true)
+                    (error.cause?.message ?: "Telegram не отдаёт это видео")
                 else "Этот файл не воспроизводится (${error.errorCodeName})"
             )
         }
@@ -85,6 +96,11 @@ class PlayerViewModel(private val app: App, private val showId: Int, start: Epis
     init {
         player.addListener(listener)
         viewModelScope.launch {
+            if (direct != null) {
+                state.update { it.copy(title = direct.name, dubs = listOf(direct)) }
+                open(direct, app.files.loosePosition(direct.uri))
+                return@launch
+            }
             files = app.files.list(showId)
             val title = app.library.show(showId).first()?.title.orEmpty()
             state.update { it.copy(title = title) }
@@ -187,10 +203,15 @@ class PlayerViewModel(private val app: App, private val showId: Int, start: Epis
         val position = player.currentPosition
         val duration = player.duration
         if (duration <= 0) return
+        if (direct != null) {
+            app.files.saveLoosePosition(direct.uri, if (position > duration * 0.95) 0 else position)
+            return
+        }
         app.scope.launch { app.files.savePosition(showId, ref, position, duration) }
     }
 
     private fun mark() {
+        if (direct != null) return
         val ref = state.value.file?.ref ?: return
         if (marked == ref) return
         marked = ref

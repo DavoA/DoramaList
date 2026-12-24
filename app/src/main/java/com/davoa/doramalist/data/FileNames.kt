@@ -37,8 +37,10 @@ object FileNames {
         "субтитры" to "Субтитры",
     )
 
-    fun parse(fileName: String): ParsedName {
-        val raw = fileName.substringBeforeLast('.')
+    fun parse(fileName: String): ParsedName = parseText(fileName.substringBeforeLast('.'))
+
+    /** То же самое для подписи к видео, где расширения нет. */
+    fun parseText(raw: String): ParsedName {
         // Telegram называет видео датой: video_2026-12-24_09-12-01. Номера серии там нет.
         val dated = timestamp.containsMatchIn(raw)
         val dub = dub(raw)

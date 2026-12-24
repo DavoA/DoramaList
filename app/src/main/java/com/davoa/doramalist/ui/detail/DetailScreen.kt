@@ -111,7 +111,13 @@ import java.time.LocalDate
 import java.util.Locale
 
 @Composable
-fun DetailScreen(id: Int, onBack: () -> Unit, onOpen: (Int) -> Unit, onPerson: (Int) -> Unit) {
+fun DetailScreen(
+    id: Int,
+    onBack: () -> Unit,
+    onOpen: (Int) -> Unit,
+    onPerson: (Int) -> Unit,
+    onTelegram: () -> Unit,
+) {
     val app = LocalContext.current.applicationContext as App
     val vm = viewModel { DetailViewModel(app, id) }
     val state by vm.details.collectAsStateWithLifecycle()
@@ -124,7 +130,7 @@ fun DetailScreen(id: Int, onBack: () -> Unit, onOpen: (Int) -> Unit, onPerson: (
                 if (s.needsKey) KeyCard(Modifier.padding(16.dp))
                 else Message("Не загрузилось", s.message, action = "Повторить", onAction = vm::reload)
             }
-            is Load.Ready -> Content(s.data, vm, onOpen, onPerson)
+            is Load.Ready -> Content(s.data, vm, onOpen, onPerson, onTelegram)
         }
         IconButton(
             onClick = onBack,
@@ -140,7 +146,13 @@ fun DetailScreen(id: Int, onBack: () -> Unit, onOpen: (Int) -> Unit, onPerson: (
 }
 
 @Composable
-private fun Content(d: TvDetails, vm: DetailViewModel, onOpen: (Int) -> Unit, onPerson: (Int) -> Unit) {
+private fun Content(
+    d: TvDetails,
+    vm: DetailViewModel,
+    onOpen: (Int) -> Unit,
+    onPerson: (Int) -> Unit,
+    onTelegram: () -> Unit,
+) {
     val show by vm.show.collectAsStateWithLifecycle()
     val watched by vm.watched.collectAsStateWithLifecycle()
     val season by vm.season.collectAsStateWithLifecycle()
@@ -187,7 +199,7 @@ private fun Content(d: TvDetails, vm: DetailViewModel, onOpen: (Int) -> Unit, on
                 ) {
                     Icon(Icons.Rounded.VideoLibrary, null, Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text(if (files.isEmpty()) "Смотреть скачанные серии" else "Файлы и озвучки")
+                    Text(if (files.isEmpty()) "Добавить видео" else "Файлы и озвучки")
                 }
                 Text(
                     "Зажми серию, чтобы отметить и все предыдущие",
@@ -226,7 +238,12 @@ private fun Content(d: TvDetails, vm: DetailViewModel, onOpen: (Int) -> Unit, on
         }
     }
 
-    if (showFiles) FilesSheet(vm, files) { showFiles = false }
+    if (showFiles) {
+        FilesSheet(vm, files, onTelegram = {
+            showFiles = false
+            onTelegram()
+        }) { showFiles = false }
+    }
 
     askThrough?.let { ref ->
         AlertDialog(

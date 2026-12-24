@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Search
@@ -45,10 +46,12 @@ import com.davoa.doramalist.ui.library.LibraryScreen
 import com.davoa.doramalist.ui.person.PersonScreen
 import com.davoa.doramalist.ui.search.SearchScreen
 import com.davoa.doramalist.ui.settings.SettingsScreen
+import com.davoa.doramalist.ui.telegram.TelegramScreen
 
 private enum class TabItem(val route: String, val title: String, val icon: ImageVector) {
     HOME("home", "Главная", Icons.Rounded.Home),
     SEARCH("search", "Поиск", Icons.Rounded.Search),
+    TELEGRAM("telegram", "Telegram", Icons.AutoMirrored.Rounded.Send),
     LIBRARY("library", "Мои", Icons.Rounded.Favorite),
     SETTINGS("settings", "Настройки", Icons.Rounded.Settings),
 }
@@ -83,6 +86,7 @@ fun Root(openShow: Int?, onShowOpened: () -> Unit) {
             ) {
                 composable(TabItem.HOME.route) { HomeScreen(bottom, ::open) }
                 composable(TabItem.SEARCH.route) { SearchScreen(bottom, ::open) }
+                composable(TabItem.TELEGRAM.route) { TelegramScreen(bottom, null) {} }
                 composable(TabItem.LIBRARY.route) { LibraryScreen(bottom, ::open) }
                 composable(TabItem.SETTINGS.route) { SettingsScreen(bottom) }
                 composable("show/{id}", listOf(navArgument("id") { type = NavType.IntType })) {
@@ -91,7 +95,11 @@ fun Root(openShow: Int?, onShowOpened: () -> Unit) {
                         onBack = { nav.popBackStack() },
                         onOpen = { id -> nav.navigate("show/$id") },
                         onPerson = { id -> nav.navigate("person/$id") },
+                        onTelegram = { nav.navigate("pick/${it.arguments!!.getInt("id")}") },
                     )
+                }
+                composable("pick/{id}", listOf(navArgument("id") { type = NavType.IntType })) {
+                    TelegramScreen(PaddingValues(bottom = system), it.arguments!!.getInt("id")) { nav.popBackStack() }
                 }
                 composable("person/{id}", listOf(navArgument("id") { type = NavType.IntType })) {
                     PersonScreen(

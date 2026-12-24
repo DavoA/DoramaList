@@ -39,7 +39,7 @@ import com.davoa.doramalist.data.FileEntity
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun FilesSheet(vm: DetailViewModel, files: List<FileEntity>, onClose: () -> Unit) {
+fun FilesSheet(vm: DetailViewModel, files: List<FileEntity>, onTelegram: () -> Unit, onClose: () -> Unit) {
     var dub by rememberSaveable { mutableStateOf("") }
     val message by vm.filesMessage.collectAsStateWithLifecycle()
     val pickFiles = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) {
@@ -63,7 +63,7 @@ fun FilesSheet(vm: DetailViewModel, files: List<FileEntity>, onClose: () -> Unit
         ) {
             item(key = "add") {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("Серии с телефона", style = MaterialTheme.typography.titleLarge)
+                    Text("Файлы и озвучки", style = MaterialTheme.typography.titleLarge)
                     Text(
                         "Добавь одну серию в разных озвучках, и в плеере их можно будет переключать.",
                         style = MaterialTheme.typography.bodyMedium,
@@ -82,6 +82,7 @@ fun FilesSheet(vm: DetailViewModel, files: List<FileEntity>, onClose: () -> Unit
                         }
                         OutlinedButton(onClick = { pickFolder.launch(null) }) { Text("Папку") }
                     }
+                    OutlinedButton(onClick = onTelegram) { Text("Выбрать из Telegram") }
                     message?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
                     if (files.any { it.episode == 0 }) {
                         Text(

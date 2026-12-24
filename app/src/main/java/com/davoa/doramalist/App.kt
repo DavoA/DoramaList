@@ -6,6 +6,7 @@ import com.davoa.doramalist.data.Library
 import com.davoa.doramalist.data.SettingsRepository
 import com.davoa.doramalist.data.TmdbApi
 import com.davoa.doramalist.data.VideoFiles
+import com.davoa.doramalist.data.telegram.Telegram
 import com.davoa.doramalist.work.NewEpisodesWorker
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -18,6 +19,8 @@ class App : Application() {
     private val dao by lazy { AppDatabase.create(this).dao() }
     val library by lazy { Library(dao) }
     val files by lazy { VideoFiles(this, dao) }
+
+    val telegram by lazy { Telegram(this, settings, scope) }
 
     /** Для записей, которые должны закончиться, даже если экран уже закрыт. */
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)

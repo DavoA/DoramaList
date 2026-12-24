@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
+import com.davoa.doramalist.data.telegram.TgVideo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
@@ -45,6 +46,31 @@ class VideoFiles(private val context: Context, private val dao: ShowDao) {
         val own = all.filter { f -> names.any { it in FileNames.normalize(f.name) } }
         bind(show, own.ifEmpty { all }, dub)
     }
+
+    /** Видео из Telegram: сам файл не скачивается, хранится только ссылка на сообщение. */
+    suspend fun addTelegram(show: TvDetails, videos: List<TgVideo>): Int {
+        val items = videos.map { v ->
+            val byCaption = FileNames.parseText(v.caption.replace('\n', ' '))
+            val byFile = FileNames.parse(v.fileName)
+            val best = if (byCaption.episode > 0) byCaption else byFile
+            FileEntity(
+                uri = v.uri,
+                showId = show.id,
+                season = best.season,
+                episode = best.episode,
+                name = v.title,
+                dub = byCaption.dub.ifBlank { byFile.dub },
+            )
+        }
+        dao.saveFiles(items)
+        return items.size
+    }
+
+    suspend fun byUri(uri: String): FileEntity? = dao.fileByUri(uri)
+
+    /** Место в видео, которое не привязано ни к какой дораме. */
+    fun loosePosition(uri: String): Long = prefs.getLong("pos_$uri", 0)
+    fun saveLoosePosition(uri: String, position: Long) = prefs.edit().putLong("pos_$uri", position).apply()
 
     private suspend fun bind(show: TvDetails, found: List<Found>, dub: String): Int {
         val items = found.distinctBy { it.uri }.map { f ->
